@@ -1,0 +1,203 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Weathermaster</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><meta name="theme-color" content="#3d2f7a">
+<style>
+:root{--n:#3d2f7a;--o:#ee8a2b;--bg:#f4f2fb;--bd:#d3cee8;--mu:#6b6880}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#222230;font:15px/1.4 Calibri,Carlito,"Segoe UI",Arial,sans-serif}
+header{background:var(--n);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;display:flex;justify-content:space-between;align-items:center;gap:8px}header b{font-size:18px}header button{background:transparent;color:#fff;border-color:#8a7fc0}
+nav{display:flex;gap:4px;overflow-x:auto;background:#fff;padding:6px 8px;border-bottom:2px solid var(--o);position:sticky;top:0;z-index:3}nav button{white-space:nowrap}nav button.on{background:var(--o);border-color:var(--o);color:#fff}
+main{max-width:1000px;margin:0 auto;padding:12px}h2{font-size:16px;color:var(--n);margin:0 0 8px}
+.card{background:#fff;border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:12px}
+button,input,select,textarea{font:inherit;color:inherit}input,select,textarea{width:100%;padding:8px;border:1px solid var(--bd);border-radius:6px;background:#fff}
+button{border:1px solid var(--bd);background:var(--bg);color:var(--n);border-radius:6px;padding:8px 12px;cursor:pointer}button.m{background:var(--n);color:#fff;border-color:var(--n);font-weight:bold}button.x{color:#a32020}button.s{padding:3px 8px;font-size:13px}button:disabled{opacity:.5}
+.f{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:end}label{font-size:12.5px;color:var(--mu);display:block}
+.st{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:12px}.st div{background:#fff;border:1px solid var(--bd);border-radius:10px;padding:8px 12px;font-size:12.5px;color:var(--mu)}.st b{display:block;font-size:20px;color:var(--n)}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid var(--bd);padding:6px;text-align:left;vertical-align:middle}th{font-size:12.5px;color:var(--mu)}.a{text-align:right;white-space:nowrap}
+.wk{display:flex;gap:6px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--bd);padding:8px 0}.wk>span{flex:1 1 150px}.wk input{width:76px}.wk>span{min-width:0}.seg button{min-width:42px;margin-right:2px}.seg button.on{color:#fff;font-weight:bold}.seg .P.on{background:#2c7a3f}.seg .H.on{background:#c97a12}.seg .A.on{background:#a32020}.seg .L.on{background:#4a6ea9}
+.bar{position:relative;display:flex;justify-content:space-between;padding:4px 6px;margin:3px 0;overflow:hidden;border-radius:4px}.bar i{position:absolute;left:0;top:0;bottom:0;background:#e4e0f4}.bar span,.bar b{position:relative}
+.mu{color:var(--mu);font-size:13px}.n{border-bottom:1px solid var(--bd);padding:7px 0}.n.new{border-left:4px solid var(--o);padding-left:8px}
+.badge{background:#a32020;color:#fff;border-radius:10px;padding:0 6px;font-size:12px;margin-left:4px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;background:var(--n);color:#fff;padding:9px 16px;border-radius:20px;display:none;z-index:9;max-width:92%;box-shadow:0 4px 14px #0004}
+iframe{display:block;width:100%;height:calc(100vh - 118px);border:0;background:#d9d8df}
+.login{max-width:360px;margin:8vh auto}.login input{margin-bottom:10px}.login img{width:72px;display:block;margin:0 auto 8px;border-radius:16px}
+[hidden]{display:none!important}
+</style></head><body>
+<div id="app"><p style="padding:20px">Loading…</p></div><div id="mods"></div><div id="toast"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="config.js"></script>
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f2=n=>Number(n||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Dubai'}).format(new Date());
+const dmy=d=>d?d.split('-').reverse().join('/'):'';
+const addDays=(d,n)=>new Date(Date.parse(d+'T00:00:00Z')+n*864e5).toISOString().slice(0,10);
+const monthRange=m=>{const[y,mm]=m.split('-').map(Number);return[m+'-01',new Date(Date.UTC(y,mm,0)).toISOString().slice(0,10)]};
+let toastT;const toast=m=>{const e=$('#toast');e.textContent=m;e.style.display='block';clearTimeout(toastT);toastT=setTimeout(()=>e.style.display='none',4500)};
+const STAT={P:'Present',H:'Half day',A:'Absent',L:'Leave'};
+const MODS={invoice:{label:'Invoices',file:'invoice.module.html'},quote:{label:'Quotations',file:'quotation.module.html'}};
+let sb,me=null,tab='home',busy=false,channel=null;
+const S={day:today(),month:today().slice(0,7),marks:{},edit:null,q:'',users:{}};
+const admin=()=>me&&me.role==='admin';
+const ok=({data,error})=>{if(error)throw error;return data};
+/* read every row, 1000 at a time */
+async function all(table,build=q=>q,order='id'){const out=[];for(let i=0;;i+=1000){const d=ok(await build(sb.from(table).select('*')).order(order).range(i,i+999));out.push(...d);if(d.length<1000)return out}}
+const why=e=>/duplicate key/i.test(e.message)?'Already saved for this day.':/row-level security/i.test(e.message)?'Not allowed. (Staff can add attendance only for the last 7 days.)':/fetch|network/i.test(e.message)?'No internet. Nothing was saved.':e.message;
+
+/* bridge used by the invoice and quotation screens */
+window.wmCloud={
+ list:async coll=>(await all('docs',q=>q.eq('coll',coll),'key')).map(r=>r.data),
+ set:async(coll,key,data)=>{ok(await sb.from('docs').upsert({coll,key,data,updated_at:new Date().toISOString()},{onConflict:'coll,key'}))},
+ del:async(coll,key)=>{ok(await sb.from('docs').delete().eq('coll',coll).eq('key',key))}};
+
+/* ---------- sign in ---------- */
+function screen(html){$('#app').innerHTML=`<main class="login"><div class="card"><img src="icon.png" alt="">${html}</div></main>`}
+async function start(){
+ const c=window.WM_CONFIG||{};
+ if(!c.url||!c.key){screen('<h2>Setup needed</h2><p>Open <b>config.js</b>, paste your Supabase Project URL and public key, then upload the folder again. See the setup guide.</p>');return}
+ if(!window.supabase){screen('<h2>No connection</h2><p>Check your internet and reopen the app.</p>');return}
+ sb=supabase.createClient(c.url,c.key);
+ if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+ await enter()}
+async function enter(){
+ try{const{data}=await sb.auth.getSession();if(!data.session){login();return}
+  me=ok(await sb.from('profiles').select('*').eq('id',data.session.user.id).maybeSingle());
+  if(!me||!me.active){screen(`<h2>Waiting for approval</h2><p>${esc(data.session.user.email)} is not active yet. Ask the admin to allow this login.</p><button class="m" data-a="reload">Check again</button> <button data-a="out">Sign out</button>`);return}
+  tab=admin()?'dash':'home';shell();listen();await show(tab)}
+ catch(e){screen(`<h2>Could not open</h2><p>${esc(why(e))}</p><button class="m" data-a="reload">Try again</button> <button data-a="out">Sign out</button>`)}}
+function login(msg=''){screen(`<h2 style="text-align:center">Weathermaster</h2><form id="lf"><label>Email<input type="email" id="em" required autocomplete="username"></label><label>Password<input type="password" id="pw" required autocomplete="current-password"></label><button class="m" style="width:100%">Sign in</button></form><p style="color:#a32020">${esc(msg)}</p>`)}
+document.addEventListener('submit',async e=>{if(e.target.id!=='lf')return;e.preventDefault();const{error}=await sb.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value});if(error)login(error.message);else enter()});
+function tabs(){return admin()?[['dash','Dashboard'],['att','Attendance'],['spend','Spending'],['invoice','Invoices'],['quote','Quotations'],['team','Team'],['alerts','Alerts'],['setup','Setup']]:[['home','Home'],['att','Attendance'],['spend','Spending'],['alerts','Alerts']]}
+function shell(){$('#app').innerHTML=`<header><div><b>Weathermaster</b><div style="font-size:12.5px">${esc(me.name)} · ${admin()?'Admin':'Staff'}</div></div><button data-a="out">Sign out</button></header><nav>${tabs().map(([k,l])=>`<button data-tab="${k}">${l}${k==='alerts'?'<span class="badge" id="badge" hidden></span>':''}</button>`).join('')}</nav><main id="main"></main>`}
+
+/* ---------- notifications ---------- */
+const seenKey=()=>'wm_seen_'+me.id,seen=()=>{try{return+localStorage.getItem(seenKey())||0}catch(e){return 0}};
+async function latest(){return ok(await sb.from('notifications').select('*').order('id',{ascending:false}).range(0,49))}
+async function badge(){const n=(await latest()).filter(x=>x.id>seen()).length,b=$('#badge');if(b){b.textContent=n;b.hidden=!n}}
+function listen(){if(channel)sb.removeChannel(channel);channel=sb.channel('n').on('postgres_changes',{event:'INSERT',schema:'public',table:'notifications'},async p=>{const n=p.new;toast(n.title+(n.body?': '+n.body:''));
+  if(window.Notification&&Notification.permission==='granted'){try{const r=await navigator.serviceWorker?.getRegistration();const o={body:n.body,icon:'icon.png'};r?r.showNotification(n.title,o):new Notification(n.title,o)}catch(e){}}
+  badge().catch(()=>{});if(['dash','alerts','home'].includes(tab)&&!document.activeElement?.matches('input,textarea,select'))show(tab)}).subscribe();badge().catch(()=>{})}
+
+/* ---------- screens ---------- */
+let turn=0;
+async function show(t){tab=t;const mine=++turn;$$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
+ const isMod=!!MODS[t];$('#main').hidden=isMod;$$('#mods iframe').forEach(f=>f.hidden=f.id!=='mod_'+t);
+ try{if(isMod){await openModule(t,mine);return}
+  const html=await VIEWS[t]();if(mine!==turn)return;$('#main').innerHTML=html;AFTER[t]?.()}
+ catch(e){if(mine===turn){$('#main').hidden=false;$('#main').innerHTML=`<div class="card"><h2>Could not load</h2><p>${esc(why(e))}</p><button class="m" data-tab="${t}">Try again</button></div>`}}}
+async function openModule(t,mine){let f=$('#mod_'+t);if(f){f.hidden=false;f.contentWindow.dispatchEvent(new Event('resize'));return}
+ $('#main').hidden=false;$('#main').innerHTML='<p>Opening…</p>';
+ const row=ok(await sb.from('private_files').select('content').eq('name',t).maybeSingle());if(mine!==turn)return;
+ if(!row){$('#main').innerHTML=`<div class="card"><h2>One-time step</h2><p>Go to <b>Setup</b> and upload <b>${MODS[t].file}</b>.</p></div>`;return}
+ if($('#mod_'+t))return;$('#main').hidden=true;f=document.createElement('iframe');f.id='mod_'+t;f.title=MODS[t].label;f.setAttribute('allow','');f.srcdoc=row.content;$('#mods').appendChild(f)}
+const bars=(list,key)=>{const m={};list.forEach(x=>{const k=x[key]||'(blank)';m[k]=(m[k]||0)+ +x.amount});const r=Object.entries(m).sort((a,b)=>b[1]-a[1]),mx=Math.max(1,...r.map(x=>x[1]));return r.map(([k,v])=>`<div class="bar"><i style="width:${Math.max(0,v/mx*100)}%"></i><span>${esc(k)}</span><b>${f2(v)}</b></div>`).join('')||'<p class="mu">No data</p>'};
+const sum=a=>a.reduce((s,x)=>s+ +x.amount,0);
+const inMonth=q=>{const[a,b]=monthRange(S.month);return q.gte('day',a).lte('day',b)};
+async function names(){if(admin())(await all('profiles')).forEach(p=>S.users[p.id]=p.name||p.email);else S.users[me.id]=me.name}
+const noteList=n=>n.map(x=>`<div class="n ${x.id>seen()?'new':''}"><b>${esc(x.title)}</b><div>${esc(x.body)}</div><div class="mu">${esc(new Date(x.created_at).toLocaleString('en-GB',{timeZone:'Asia/Dubai'}))}${admin()?` · <button class="s x" data-a="delnote" data-id="${x.id}">Delete</button>`:''}</div></div>`).join('')||'<p class="mu">Nothing yet.</p>';
+const VIEWS={
+async home(){const[sp,at,n]=await Promise.all([all('spend',q=>q.eq('day',today())),all('attendance',q=>q.eq('day',today())),latest()]);
+ return`<div class="st"><div>Workers you marked today<b>${at.length}</b></div><div>Your spending today<b>AED ${f2(sum(sp))}</b></div></div><div class="card f"><button class="m" data-tab="att">Mark attendance</button><button class="m" data-tab="spend">Add spending</button></div><div class="card"><h2>Messages</h2>${noteList(n.slice(0,5))}</div>`},
+async dash(){const t=today(),[emp,at,sp,fu,inv,n]=await Promise.all([all('employees',q=>q.eq('active',true)),all('attendance',q=>q.eq('day',t)),all('spend',inMonth),all('fuel',inMonth),wmCloud.list('inv_invoices'),latest()]);
+ const live=inv.filter(v=>v.type==='TAX INVOICE'&&(v.status==='Sent'||v.status==='Part paid')),r2=n=>Math.round((n+1e-9)*100)/100,num=v=>parseFloat(String(v??'').replace(/,/g,''))||0;
+ const due=live.reduce((s,v)=>{const net=r2((v.items||[]).reduce((a,i)=>a+r2(num(i.qty)*num(i.rate)),0));return s+net+r2(net*num(v.vat)/100)-num(v.received)},0);
+ const c=k=>at.filter(a=>a.status===k).length;
+ return`<div class="card f"><label>Month<input type="month" id="month" value="${S.month}"></label></div><div class="st"><div>Present today (of ${emp.length})<b>${c('P')+c('H')}</b></div><div>Absent / leave today<b>${c('A')} / ${c('L')}</b></div><div>Not marked today<b>${emp.filter(e=>!at.some(a=>a.employee_id===e.id)).length}</b></div><div>Spending this month<b>${f2(sum(sp))}</b></div><div>Fuel this month<b>${f2(sum(fu))}</b></div><div>Invoice balance pending<b>${f2(due)}</b></div></div>
+ <div class="f" style="align-items:start"><div class="card"><h2>Spending by site</h2>${bars(sp,'site')}</div><div class="card"><h2>By paid by</h2>${bars(sp,'paid_by')}</div><div class="card"><h2>Latest activity</h2>${noteList(n.slice(0,6))}</div></div>`},
+async att(){const[emp,marked,rows]=await Promise.all([all('employees',q=>q.eq('active',true),'name'),sb.rpc('marked_on',{d:S.day}).then(ok),all('attendance',q=>q.eq('day',S.day))]);await names();
+ const done=new Set(marked.map(x=>typeof x==='string'?x:x.marked_on)),by=Object.fromEntries(rows.map(r=>[r.employee_id,r]));S.emp=emp;
+ let h=`<div class="card"><h2>Mark attendance</h2><div class="f"><label>Date<input type="date" id="day" value="${S.day}" max="${today()}" ${admin()?'':`min="${addDays(today(),-7)}"`}></label><label>Site / project<input id="site" value="${esc(S.site||'')}"></label><button data-a="allp">All unmarked = Present</button></div>`;
+ h+=emp.map(e=>{const r=by[e.id];if(done.has(e.id)){return`<div class="wk"><span>${esc(e.name)} <small class="mu">${esc(e.trade)}</small></span>${admin()&&r?`<select data-fix="${r.id}" style="width:130px">${Object.entries(STAT).map(([k,v])=>`<option value="${k}" ${r.status===k?'selected':''}>${v}</option>`).join('')}</select><input type="number" min="0" max="16" step="0.5" data-fixot="${r.id}" value="${+r.ot}" title="Overtime hours"><span class="mu">${esc(r.site)} · by ${esc(S.users[r.created_by]||'')}</span><button class="s x" data-a="delatt" data-id="${r.id}">Delete</button>`:`<span class="mu">✓ Already marked${r?': '+STAT[r.status]:''}</span>`}</div>`}
+  const m=S.marks[e.id]||{};return`<div class="wk"><span>${esc(e.name)} <small class="mu">${esc(e.trade)}</small></span><div class="seg">${Object.keys(STAT).map(k=>`<button class="${k} ${m.s===k?'on':''}" data-m="${e.id}" data-s="${k}" title="${STAT[k]}">${k}</button>`).join('')}</div><input type="number" min="0" max="16" step="0.5" placeholder="OT hrs" data-ot="${e.id}" value="${esc(m.ot||'')}"></div>`}).join('')||'<p class="mu">No employees yet. The admin adds them under Team.</p>';
+ h+=`<p class="mu">P = Present, H = Half day, A = Absent, L = Leave. ${admin()?'':'After saving, only the admin can change it.'}</p><button class="m" data-a="saveatt">Save attendance</button></div>`;
+ if(admin()){const m=await all('attendance',inMonth);const every=await all('employees',q=>q,'name');S.names=Object.fromEntries(every.map(e=>[e.id,e.name]));S.report=every.map(e=>{const a=m.filter(x=>x.employee_id===e.id),c=k=>a.filter(x=>x.status===k).length;return{name:e.name,trade:e.trade,P:c('P'),H:c('H'),A:c('A'),L:c('L'),days:c('P')+c('H')/2,ot:a.reduce((s,x)=>s+ +x.ot,0),active:e.active}}).filter(r=>r.active||r.P+r.H+r.A+r.L);S.detail=m;
+  h+=`<div class="card"><h2>Monthly report</h2><div class="f"><label>Month<input type="month" id="month" value="${S.month}"></label><button data-a="expatt">Export Excel</button></div><div class="tw"><table><tr><th>Name</th><th class="a">Present</th><th class="a">Half</th><th class="a">Absent</th><th class="a">Leave</th><th class="a">Days worked</th><th class="a">OT hrs</th></tr>${S.report.map(r=>`<tr><td>${esc(r.name)}</td><td class="a">${r.P}</td><td class="a">${r.H}</td><td class="a">${r.A}</td><td class="a">${r.L}</td><td class="a"><b>${r.days}</b></td><td class="a">${r.ot}</td></tr>`).join('')}</table></div></div>`}
+ return h},
+async spend(){await names();const[sp,fu]=await Promise.all([all('spend',inMonth),all('fuel',inMonth)]);S.spend=sp;S.fuel=fu;const e=S.edit&&sp.find(x=>x.id===S.edit)||{day:today()};
+ const opt=k=>[...new Set(sp.map(x=>x[k]).filter(Boolean))].map(v=>`<option value="${esc(v)}">`).join('');
+ const fld=(id,l,v,x='')=>`<label>${l}<input id="${id}" value="${esc(v??'')}" ${x}></label>`;
+ return`<div class="card"><h2>${S.edit?'Edit entry':'New spending entry'}</h2><div class="f">${fld('d','Date',e.day,'type="date"')}${fld('s','Site / project',e.site,'list="ls"')}${fld('ds','Description',e.description,'list="ld"')}${fld('b','Sent by',e.sent_by,'list="lb"')}${fld('p','Paid by',e.paid_by,'list="lp" placeholder="Card, Cheque…"')}${fld('am','Amount (AED)',e.amount,'type="number" step="0.01" inputmode="decimal"')}${fld('rm','Remark',e.remark)}<button class="m" data-a="savesp">${S.edit?'Update':'Save entry'}</button>${S.edit?'<button data-a="canceled">Cancel</button>':''}</div><datalist id="ls">${opt('site')}</datalist><datalist id="ld">${opt('description')}</datalist><datalist id="lb">${opt('sent_by')}</datalist><datalist id="lp">${opt('paid_by')}</datalist></div>
+ <div class="card"><h2>Fuel</h2><div class="f">${fld('fd','Date',today(),'type="date"')}${fld('fv','Vehicle / equipment','','list="lv"')}${fld('fa','Amount (AED)','','type="number" step="0.01" inputmode="decimal"')}<button class="m" data-a="savefu">Save fuel</button></div><datalist id="lv">${['Sentra','Lancer','Hiace','Pick up','PU Machine','Power float'].map(v=>`<option value="${v}">`).join('')}</datalist>
+ <div class="tw"><table>${[...fu].sort((a,b)=>b.day.localeCompare(a.day)).map(x=>`<tr><td>${dmy(x.day)}</td><td>${esc(x.vehicle)}</td><td class="a">${f2(x.amount)}</td><td class="mu">${esc(S.users[x.created_by]||'')}</td><td class="a">${admin()?`<button class="s x" data-a="delfu" data-id="${x.id}">Delete</button>`:''}</td></tr>`).join('')}</table></div></div>
+ <div class="card"><h2>${admin()?'All entries':'Your entries'}</h2><div class="f"><label>Month<input type="month" id="month" value="${S.month}"></label><label>Search<input id="q" value="${esc(S.q)}"></label>${admin()?'<button data-a="imp">Import Excel</button><button data-a="expsp">Export Excel</button>':''}</div><input type="file" id="xl" accept=".xlsx,.xls" hidden><div id="list"></div></div>`},
+async alerts(){const n=await latest(),h=noteList(n);if(n[0])try{localStorage.setItem(seenKey(),n[0].id)}catch(e){}$('#badge')&&($('#badge').hidden=true);
+ const can=window.Notification&&Notification.permission==='default';
+ return(can?'<div class="card"><button class="m" data-a="allow">Turn on notifications on this device</button><p class="mu">Pop-ups appear while the app is open or running in the background.</p></div>':'')+(admin()?'<div class="card"><h2>Send a message to all staff</h2><div class="f"><label>Title<input id="nt"></label><label>Message<input id="nb"></label><button class="m" data-a="send">Send</button></div></div>':'')+`<div class="card"><h2>Notifications</h2>${h}</div>`},
+async team(){const[emp,users]=await Promise.all([all('employees',q=>q,'name'),all('profiles')]);
+ return`<div class="card"><h2>Employees (${emp.filter(e=>e.active).length} active)</h2><label>Add employees, one per line (Name, Trade)<textarea id="newemp" rows="3" placeholder="Ramesh Kumar, Applicator"></textarea></label><button class="m" data-a="addemp">Add</button><div class="tw"><table>${emp.map(e=>`<tr><td><input data-emp="${e.id}" data-f="name" value="${esc(e.name)}"></td><td><input data-emp="${e.id}" data-f="trade" value="${esc(e.trade)}"></td><td class="a"><button class="s ${e.active?'x':''}" data-a="toggle" data-id="${e.id}" data-v="${!e.active}">${e.active?'Deactivate':'Activate'}</button></td></tr>`).join('')}</table></div></div>
+ <div class="card"><h2>App logins (${users.filter(u=>u.active&&u.role!=='admin').length} staff allowed)</h2><p class="mu">Create a login in Supabase (Authentication → Users → Add user). It appears here; then press Allow.</p><div class="tw"><table>${users.map(u=>`<tr><td><input data-user="${u.id}" value="${esc(u.name)}" aria-label="Name"></td><td>${esc(u.email)}</td><td>${u.role==='admin'?'Admin':u.active?'Staff · allowed':'Blocked'}</td><td class="a">${u.role==='admin'?'':`<button class="s ${u.active?'x':'m'}" data-a="access" data-id="${u.id}" data-v="${!u.active}">${u.active?'Block':'Allow'}</button>`}</td></tr>`).join('')}</table></div></div>`},
+async setup(){const f=await Promise.all(Object.keys(MODS).map(async k=>[k,ok(await sb.from('private_files').select('updated_at').eq('name',k).maybeSingle())]));
+ return`<div class="card"><h2>Invoice and quotation screens</h2><p class="mu">These contain your stamp and signature, so they are stored in the database where only the admin can read them.</p>${f.map(([k,r])=>`<p><b>${MODS[k].label}</b>: ${r?'✓ uploaded':'not uploaded yet'}<br><label>${MODS[k].file}<input type="file" accept=".html" data-mod="${k}"></label></p>`).join('')}</div>
+ <div class="card"><h2>Backup</h2><p class="mu">Download everything (attendance, spending, invoices, quotations, employees). Do this every week.</p><button class="m" data-a="backup">Download full backup</button></div>`}
+};
+function list(){const e=$('#list');if(!e)return;const q=S.q.toLowerCase(),r=S.spend.filter(x=>!q||[x.site,x.description,x.sent_by,x.paid_by,x.remark,S.users[x.created_by]].join(' ').toLowerCase().includes(q)).sort((a,b)=>b.day.localeCompare(a.day));
+ e.innerHTML=`<p><b>Entries: ${r.length} · AED ${f2(sum(r))}</b></p><div class="tw"><table><tr><th>Date</th><th>Site</th><th>Description</th><th>Sent by</th><th>Paid by</th><th class="a">Amount</th><th>Remark</th><th>Entered by</th><th></th></tr>${r.map(x=>`<tr><td>${dmy(x.day)}</td><td>${esc(x.site)}</td><td>${esc(x.description)}</td><td>${esc(x.sent_by)}</td><td>${esc(x.paid_by)}</td><td class="a">${f2(x.amount)}</td><td>${esc(x.remark)}</td><td class="mu">${esc(S.users[x.created_by]||'')}</td><td class="a">${admin()?`<button class="s" data-a="edsp" data-id="${x.id}">Edit</button> <button class="s x" data-a="delsp" data-id="${x.id}">Delete</button>`:''}</td></tr>`).join('')}</table></div>`}
+const AFTER={spend:list};
+
+/* ---------- Excel ---------- */
+const needX=()=>{if(window.XLSX)return true;toast('Excel tool did not load. Check internet and reopen.');return false};
+function saveBook(sheets,name){const wb=XLSX.utils.book_new(),used=new Set();for(const[n,rows]of sheets){let s=String(n).replace(/[:\\\/?*\[\]]/g,' ').slice(0,28)||'Sheet',k=s,i=2;while(used.has(k.toLowerCase()))k=s+' '+i++;used.add(k.toLowerCase());XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),k)}XLSX.writeFile(wb,name)}
+const iso=v=>{const p=n=>String(n).padStart(2,'0');if(v instanceof Date&&!isNaN(v)){const d=new Date(v.getTime()+432e5);return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())}if(typeof v==='string'){const m=v.trim().match(/^(\d{1,2})[\/.-](\d{1,2})(?:[\/.-](\d{2,4}))?$/);if(m){let y=m[3]?+m[3]:+today().slice(0,4);if(y<100)y+=2000;const out=y+'-'+p(m[2])+'-'+p(m[1]);return!isNaN(Date.parse(out))&&new Date(out).toISOString().startsWith(out)?out:null}}return null};
+/* reads the same layout as the old Spending Tracker: one sheet per site */
+async function importExcel(file){if(!needX())return;toast('Reading file…');const wb=XLSX.read(await file.arrayBuffer(),{cellDates:true});
+ const key=o=>[o.day,o.site,o.description,(+o.amount).toFixed(2)].join('|').toLowerCase(),have=new Set((await all('spend')).map(key)),add=[];let skip=0;
+ for(const name of wb.SheetNames){const nm=name.trim();if(/^fuel$/i.test(nm))continue;const site=/^all$/i.test(nm)?'General':nm;
+  for(const r of XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,raw:true,defval:null})){const am=typeof r[5]==='number'?r[5]:parseFloat(String(r[5]??'').replace(/,/g,'')),day=iso(r[1]);if(isNaN(am)||!day||!r[2])continue;
+   const o={day,site,description:String(r[2]).trim(),sent_by:String(r[3]??'').trim(),paid_by:String(r[4]??'').trim(),amount:Math.round(am*100)/100,remark:String(r[6]??'').trim()};if(have.has(key(o))){skip++;continue}have.add(key(o));add.push(o)}}
+ if(!add.length){toast(`Nothing new to import (${skip} already saved).`);return}
+ if(!confirm(`Import ${add.length} entries, total AED ${f2(sum(add))}? (${skip} already saved are skipped.)`))return;
+ ok(await sb.from('spend').insert(add));toast(add.length+' entries imported');show('spend')}
+async function backup(){const out={saved:new Date().toISOString()};for(const[t,o]of[['employees','id'],['attendance','id'],['spend','id'],['fuel','id'],['docs','key'],['profiles','id'],['notifications','id']])out[t]=await all(t,q=>q,o);
+ /* the invoice screen can load this file directly */
+ out.app='wm-invoice-desk';out.version=1;out.invoices=out.docs.filter(d=>d.coll==='inv_invoices').map(d=>d.data);out.clients=out.docs.filter(d=>d.coll==='inv_clients').map(d=>d.data);
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(out,null,1)],{type:'application/json'}));a.download='Weathermaster_Full_Backup_'+today()+'.json';a.click()}
+
+/* ---------- actions ---------- */
+const val=id=>$('#'+id).value.trim().replace(/\s+/g,' ');
+const sure=(what)=>confirm('Delete this '+what+' permanently?');
+const A={
+ async out(){await sb.auth.signOut();location.reload()},
+ reload(){location.reload()},
+ async allow(){await Notification.requestPermission();show('alerts')},
+ allp(){for(const e of S.emp||[])if($(`[data-m="${e.id}"]`)&&!S.marks[e.id]?.s)S.marks[e.id]={...S.marks[e.id],s:'P'};for(const[id,m]of Object.entries(S.marks))$$(`[data-m="${id}"]`).forEach(b=>b.classList.toggle('on',b.dataset.s===m.s))},
+ async saveatt(){const site=val('site'),rows=Object.entries(S.marks).filter(([id,m])=>m.s&&$(`[data-m="${id}"]`)).map(([employee_id,m])=>({day:S.day,employee_id,status:m.s,ot:+m.ot||0,site}));
+  if(!rows.length){toast('Choose P, H, A or L for at least one worker.');return}if(rows.some(r=>r.ot<0||r.ot>16)){toast('Overtime must be between 0 and 16 hours.');return}
+  try{ok(await sb.from('attendance').insert(rows))}catch(e){if(/duplicate/i.test(e.message)){await show('att');toast('Someone already marked some of these workers. Press Save again for the rest.');return}throw e}
+  S.marks={};toast(rows.length+' saved');await show('att')},
+ async delatt(id){if(sure('attendance record')){ok(await sb.from('attendance').delete().eq('id',id));show('att')}},
+ async savesp(){const o={day:val('d'),site:val('s'),description:val('ds'),sent_by:val('b'),paid_by:val('p'),amount:parseFloat(val('am')),remark:val('rm')};
+  if(!o.day||!o.site||!o.description||!isFinite(o.amount)){toast('Fill date, site, description and amount.');return}
+  ok(S.edit?await sb.from('spend').update(o).eq('id',S.edit):await sb.from('spend').insert(o));toast(S.edit?'Updated':'Saved');S.edit=null;S.month=o.day.slice(0,7);await show('spend')},
+ async edsp(id){S.edit=id;await show('spend');scrollTo(0,0)},
+ canceled(){S.edit=null;show('spend')},
+ async delsp(id){if(sure('entry')){ok(await sb.from('spend').delete().eq('id',id));show('spend')}},
+ async savefu(){const o={day:val('fd'),vehicle:val('fv'),amount:parseFloat(val('fa'))};if(!o.day||!o.vehicle||!isFinite(o.amount)){toast('Fill date, vehicle and amount.');return}ok(await sb.from('fuel').insert(o));toast('Fuel saved');S.month=o.day.slice(0,7);await show('spend')},
+ async delfu(id){if(sure('fuel entry')){ok(await sb.from('fuel').delete().eq('id',id));show('spend')}},
+ imp(){$('#xl').click()},
+ expsp(){if(!needX())return;const sites=[...new Set(S.spend.map(x=>x.site))],sheets=sites.map(s=>{const r=S.spend.filter(x=>x.site===s).sort((a,b)=>a.day.localeCompare(b.day));return[s,[['Sr.no','Date','Description','Sent by','Paid by','Amount','Remark'],...r.map((x,i)=>[i+1,dmy(x.day),x.description,x.sent_by,x.paid_by,+x.amount,x.remark]),['','','','','Total',sum(r)]]]});
+  if(S.fuel.length)sheets.push(['Fuel',[['Sr.no','Date','Vehicle','Amount'],...S.fuel.map((x,i)=>[i+1,dmy(x.day),x.vehicle,+x.amount])]]);if(!sheets.length){toast('Nothing to export');return}saveBook(sheets,'Spending_'+S.month+'.xlsx')},
+ expatt(){if(!needX())return;const n=S.names||{};saveBook([['Summary',[['Name','Trade','Present','Half','Absent','Leave','Days worked','OT hours'],...S.report.map(r=>[r.name,r.trade,r.P,r.H,r.A,r.L,r.days,r.ot])]],['Daily',[['Date','Name','Status','OT hours','Site','Marked by'],...[...S.detail].sort((a,b)=>a.day.localeCompare(b.day)).map(x=>[dmy(x.day),n[x.employee_id]||'',STAT[x.status],+x.ot,x.site,S.users[x.created_by]||''])]]],'Attendance_'+S.month+'.xlsx')},
+ async send(){const title=val('nt');if(!title){toast('Write a title.');return}ok(await sb.from('notifications').insert({audience:'all',title,body:val('nb')}));toast('Message sent');show('alerts')},
+ async delnote(id){ok(await sb.from('notifications').delete().eq('id',id));show(tab)},
+ async addemp(){const rows=$('#newemp').value.split('\n').map(l=>{const[name,...t]=l.split(',');return{name:name.trim(),trade:t.join(',').trim()}}).filter(r=>r.name);if(!rows.length)return;ok(await sb.from('employees').insert(rows));toast(rows.length+' added');show('team')},
+ async toggle(id,b){ok(await sb.from('employees').update({active:b.dataset.v==='true'}).eq('id',id));show('team')},
+ async access(id,b){ok(await sb.from('profiles').update({active:b.dataset.v==='true'}).eq('id',id));show('team')},
+ backup};
+document.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)return;
+ if(t.dataset.tab){S.edit=null;show(t.dataset.tab);return}
+ if(t.dataset.m){const m=S.marks[t.dataset.m]||={};m.s=m.s===t.dataset.s?'':t.dataset.s;$$(`[data-m="${t.dataset.m}"]`).forEach(b=>b.classList.toggle('on',b.dataset.s===m.s));return}
+ const a=t.dataset.a;if(!a||busy)return;busy=true;t.disabled=true;try{await A[a](t.dataset.id,t)}catch(x){toast(why(x))}finally{busy=false;t.disabled=false}});
+document.addEventListener('input',e=>{const t=e.target;if(t.dataset.ot)(S.marks[t.dataset.ot]||={}).ot=t.value;if(t.id==='q'){S.q=t.value;list()}if(t.id==='site')S.site=t.value});
+document.addEventListener('change',async e=>{const t=e.target,d=t.dataset;try{
+ if(t.id==='day'&&t.value){S.day=t.value;S.marks={};S.month=t.value.slice(0,7);show('att')}
+ else if(t.id==='month'&&t.value){S.month=t.value;S.edit=null;show(tab)}
+ else if(t.id==='xl'&&t.files[0]){const f=t.files[0];t.value='';await importExcel(f)}
+ else if(d.fix){ok(await sb.from('attendance').update({status:t.value}).eq('id',d.fix));toast('Changed');show('att')}
+ else if(d.fixot){ok(await sb.from('attendance').update({ot:+t.value||0}).eq('id',d.fixot));toast('Changed');show('att')}
+ else if(d.emp){if(d.f==='name'&&!t.value.trim()){show('team');return}ok(await sb.from('employees').update({[d.f]:t.value.trim()}).eq('id',d.emp));toast('Saved')}
+ else if(d.user){ok(await sb.from('profiles').update({name:t.value.trim()}).eq('id',d.user));toast('Saved')}
+ else if(d.mod&&t.files[0]){const content=await t.files[0].text();if(!content.includes('wm-module:'+d.mod)){toast('Wrong file. Choose '+MODS[d.mod].file);t.value='';return}
+  ok(await sb.from('private_files').upsert({name:d.mod,content,updated_at:new Date().toISOString()},{onConflict:'name'}));$('#mod_'+d.mod)?.remove();toast('Uploaded');show('setup')}
+}catch(x){toast(why(x))}});
+start();
+</script></body></html>

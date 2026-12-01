@@ -1,0 +1,73 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Weathermaster App Setup</title>
+<style>body{font:16px/1.55 Calibri,Carlito,Arial,sans-serif;max-width:720px;margin:0 auto;padding:16px;color:#222}h1,h2{color:#3d2f7a}h2{border-bottom:2px solid #ee8a2b;padding-bottom:3px;margin-top:28px;font-size:19px}li{margin:6px 0}code,pre{background:#f1eff9;border-radius:4px;padding:1px 5px}pre{padding:10px;white-space:pre-wrap}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:6px;text-align:left;vertical-align:top}.w{background:#fff4e6;border-left:4px solid #ee8a2b;padding:8px 12px}</style>
+<h1>Weathermaster App — Setup Guide</h1>
+<p>Do this once, on a laptop, using Chrome. Unzip the folder first.</p>
+<table><tr><th>What is in the folder</th><th>Where it goes</th></tr>
+<tr><td><b>site</b> folder</td><td>Netlify (puts the app on the internet)</td></tr>
+<tr><td><b>database.sql</b></td><td>Supabase (creates the database)</td></tr>
+<tr><td><b>private-upload-inside-app</b> folder</td><td>Uploaded inside the app, in the Setup tab</td></tr></table>
+<p class="w"><b>Important:</b> the two files in <b>private-upload-inside-app</b> contain your stamp and signature. <b>Never upload them to Netlify</b> and do not forward them. Upload only the <b>site</b> folder to Netlify.</p>
+
+<h2>Step 1. Create the database (Supabase)</h2>
+<ol><li>Open <b>supabase.com</b>, sign up, and make a <b>New project</b>. Name: Weathermaster. Choose a region near the UAE. Keep the database password safe.</li>
+<li>Open <b>SQL Editor</b> → New query. Open <b>database.sql</b> with Notepad, copy everything, paste, press <b>Run</b>. It should say Success. Run it only once.</li>
+<li>Open <b>Authentication</b> → sign-in settings, and switch <b>off</b> "Allow new users to sign up". Then only you can create logins.</li></ol>
+
+<h2>Step 2. Make yourself the admin</h2>
+<ol><li><b>Authentication → Users → Add user → Create new user</b>. Enter your email and a strong password. Tick <b>Auto Confirm User</b>.</li>
+<li>Go back to <b>SQL Editor</b>, paste this, change the email to yours, and press Run:
+<pre>update profiles set role='admin', active=true, name='Hameed'
+where email='YOUR_EMAIL_HERE';</pre>It should say 1 row (or "Success").</li></ol>
+
+<h2>Step 3. Connect the app</h2>
+<ol><li>In Supabase press <b>Connect</b> (or <b>Settings → API Keys</b>). Copy the <b>Project URL</b> (https://….supabase.co) and the <b>publishable</b> key.</li>
+<li>Open <b>site/config.js</b> with Notepad. Paste them between the quotes and save.</li></ol>
+<p class="w">Use only the <b>publishable</b> (or "anon") key. <b>Never</b> paste the <b>secret</b> or <b>service_role</b> key: it gives full control of your data.</p>
+
+<h2>Step 4. Put the app online (Netlify)</h2>
+<ol><li>Open <b>app.netlify.com/drop</b> and sign up / log in.</li>
+<li>Drag the <b>site</b> folder onto the page. You get a link ending in <b>netlify.app</b>.</li>
+<li>If your staff are asked for a Netlify password, open the project's visibility setting and make it public. The app still needs your app login.</li>
+<li>For later changes: open your project in Netlify and drag the <b>site</b> folder into <b>Production deploys</b>.</li></ol>
+
+<h2>Step 5. First time inside the app</h2>
+<ol><li>Open your link and sign in with your email.</li>
+<li><b>Setup</b> tab: upload <b>invoice.module.html</b> and <b>quotation.module.html</b>.</li>
+<li><b>Team</b> tab: add your 20–25 employees, one per line, like <code>Ramesh Kumar, Applicator</code>. Workers do not need a login to be in attendance.</li>
+<li><b>Alerts</b> tab: press "Turn on notifications on this device".</li></ol>
+
+<h2>Step 6. Add the 5 staff logins</h2>
+<ol><li>In Supabase: <b>Authentication → Users → Add user</b> for each person (tick Auto Confirm).</li>
+<li>In the app: <b>Team → App logins</b>. Type the person's name and press <b>Allow</b>.</li>
+<li>To stop someone, press <b>Block</b>.</li></ol>
+
+<h2>Step 7. Install on phones</h2>
+<ul><li>Android (Chrome): open the link → menu ⋮ → <b>Add to Home screen</b> / Install app.</li><li>iPhone (Safari): open the link → Share → <b>Add to Home Screen</b>.</li></ul>
+
+<h2>Who can do what</h2>
+<table><tr><th></th><th>You (admin)</th><th>Staff login</th></tr>
+<tr><td>Mark attendance</td><td>Any date</td><td>Today and last 7 days</td></tr>
+<tr><td>Add spending and fuel</td><td>Yes</td><td>Yes</td></tr>
+<tr><td>See entries</td><td>Everything</td><td>Only their own (they can also see that a worker is already marked)</td></tr>
+<tr><td>Change or delete</td><td>Yes</td><td>No</td></tr>
+<tr><td>Invoices, quotations, reports, team, backup</td><td>Yes</td><td>No</td></tr></table>
+<p>These rules are enforced by the database, not only hidden on the screen. Anyone who has your Supabase account can see everything, so do not share it, and turn on two-step verification.</p>
+
+<h2>Move your old data</h2>
+<ul><li><b>Spending:</b> in the app, <b>Spending → Import Excel</b>. It reads your site-wise Excel (one sheet per site: Sr.no, Date, Description, Sent by, Paid by, Amount, Remark) or an Excel exported by the old tracker. Fuel is not imported. Check the total shown before pressing OK. Entries typed only into the downloaded tracker file cannot be exported from it; keep that browser's data and ask for help.</li>
+<li><b>Invoices:</b> old Invoice Desk → <b>Backup → Download backup</b>. In the app, <b>Invoices → Backup → load that file</b>.</li>
+<li><b>Quotations:</b> old Quotation Maker → <b>Save file</b>. In the app, <b>Quotations → Open file</b>. Do this after the list has loaded.</li></ul>
+
+<h2>Cost</h2>
+<table><tr><th>Service</th><th>Start</th><th>Later</th></tr>
+<tr><td>Supabase (database)</td><td>Free, US$0: 500 MB. Pauses after 1 week without use. No backups.</td><td>Pro, from US$25/month: daily backups kept 7 days, no pausing. Recommended once real company data is inside. (<a href="https://supabase.com/pricing">supabase.com/pricing</a>)</td></tr>
+<tr><td>Netlify (hosting)</td><td>Free plan with a monthly credit limit; the site pauses if it is used up. Each upload also uses credits.</td><td>Check <a href="https://www.netlify.com/pricing/">netlify.com/pricing</a></td></tr></table>
+
+<h2>Good to know</h2>
+<ul><li>Internet is needed. If a save fails, the app says so.</li>
+<li>Notifications pop up while the app is open or in the background (the phone may stop them after a while). Alerts when the app is fully closed are <b>not included</b>; they need an extra push service. Missed ones are listed in the Alerts tab.</li>
+<li>You get a notification when staff add attendance, spending or fuel. You can send messages to all staff.</li>
+<li>If you use invoices on two devices, reopen the app before editing so you see the latest.</li>
+<li>Every week: <b>Setup → Download full backup</b>.</li></ul>
+<h2>Before real use: 5-minute test</h2>
+<ol><li>Create one test staff login, mark one attendance and one spending entry from a phone.</li><li>Sign in as admin: check you see both and got the notification.</li><li>Check the staff login has no Invoices tab and no Delete button.</li><li>Delete the test entries, then block the test login.</li></ol>
